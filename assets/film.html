@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Alive · 我的年度回顾</title>
+<style>
+*{box-sizing:border-box}body{--ink:#17483f;--leaf:#348773;--paper:#faf5e7;--accent:#bd583a;margin:0;height:100vh;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui;transition:background .7s,color .7s}
+body.night{--ink:#fff3d7;--paper:#153f39;--leaf:#89c5a5;--accent:#ffb18a}
+header,footer{position:fixed;left:6vw;right:6vw;display:flex;align-items:center;gap:18px;z-index:1}header{top:5vh}footer{bottom:6vh}
+em{font:italic 42px Georgia;letter-spacing:-2px;margin-right:auto}
+button,select{font:inherit;color:inherit;background:none;border:1px solid color-mix(in srgb,currentColor 22%,transparent);padding:9px 19px;border-radius:40px;cursor:pointer}
+button:hover,select:hover{background:color-mix(in srgb,currentColor 9%,transparent)}button:disabled{opacity:.4;cursor:default}option{color:#173f38}
+#play{min-width:110px;background:var(--ink);color:var(--paper)}progress{flex:1;height:5px;appearance:none;border:none}progress::-webkit-progress-bar{background:#7c998e40}progress::-webkit-progress-value{background:var(--leaf)}
+main{position:absolute;inset:17vh 7vw;display:grid;grid-template-columns: .92fr 1.08fr;gap:5vw;align-items:center}
+small{letter-spacing:.12em;font-size:15px}h1{font:normal clamp(34px,4vw,84px)/1.24 'Kaiti SC',serif;margin:18px 0;text-wrap:balance}
+strong{font:normal clamp(48px,6.1vw,122px)/1.15 Georgia,serif;letter-spacing:-.035em;color:var(--accent)}
+p{font-size:clamp(18px,1.55vw,28px);line-height:1.7;text-wrap:balance}
+figure{margin:0;min-width:0}img{display:block;margin:auto;max-width:100%;max-height:60vh;border-radius:3px}
+.bars{height:34vh;display:flex;gap:1.2vw;align-items:end;border-bottom:1px solid #82958b66}
+.bar{position:relative;flex:1;background:var(--leaf);border-radius:22px 22px 0 0;transform-origin:bottom}
+.bar b,.bar span{position:absolute;left:50%;transform:translateX(-50%);font:16px Georgia}.bar b{top:calc(100% + 16px)}.bar span{bottom:calc(100% + 10px)}
+.peak{background:var(--accent)}.grid{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px}.grid i{aspect-ratio:1;border-radius:2px;background:var(--leaf)}
+figcaption{display:flex;justify-content:space-between;gap:12px;margin-top:52px;opacity:.8;font-size:14px}
+dialog{width:min(620px,85vw);max-height:76vh;background:#fffaf0;color:#173f38;border:0;border-radius:22px;padding:28px 34px}dialog::backdrop{background:#0c291f80;backdrop-filter:blur(9px)}dialog h2{font-size:24px;font-weight:500;margin:6px 0 24px}dialog p{white-space:pre-line;font-size:16px}dialog button{float:right}#list button,#list div{display:flex;width:100%;float:none;border:0;border-radius:0;border-bottom:1px solid #173f3822;justify-content:space-between;padding:12px;white-space:pre-wrap}
+</style>
+<header><em>Alive</em><span id="chapter"></span><button id="save">下载视频</button><button id="proof">查看记录</button><button id="menu">镜头目录 · G</button></header>
+<main><section><small id="source"></small><h1></h1><strong></strong><p></p></section><figure></figure></main>
+<footer><button id="prev">上一幕</button><button id="play">播放</button><button id="next">下一幕</button><progress></progress><span id="pos"></span><select aria-label="速度"><option value="1">1×</option><option value="1.5" selected>1.5×</option><option value="2">2×</option></select><button id="full">全屏 · F</button></footer>
+<dialog id="info"><button id="close">关闭</button><h2></h2><p></p><div id="list"></div></dialog>
+<script>
+'use strict';
+/*ALIVE_VIDEO*/
+const {year,scenes}=/*ALIVE_DATA*/;
+const $=q=>document.querySelector(q), dlg=$('dialog'), main=$('main'), fig=$('figure');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>n.toLocaleString('zh-CN',{maximumFractionDigits:2});
+function el(parent,tag,text='',cls=''){
+  const out=document.createElement(tag);out.className=cls;out.textContent=text;parent.append(out);return out;
+}
+function draw(s){
+  fig.replaceChildren();
+  if(s.image){const img=el(fig,'img');img.alt=s.title;img.src=s.image;return}
+  const entries=Object.entries(s.days),values=s.hours||s.months,top=Math.max(...values,0);
+  if(!s.hours && entries.length>=21 && index%2===1){
+    const grid=el(fig,'div','','grid'),peak=Math.max(...Object.values(s.days),1);
+    const start=Date.UTC(year,0,1),end=Date.UTC(year+1,0,1);
+    for(let t=start;t<end;t+=86400000){
+      const date=new Date(t).toISOString().slice(0,10),n=s.days[date],dot=el(grid,'i');
+      if(t===start)dot.style.gridRow=(new Date(t).getUTCDay()+6)%7+1;
+      dot.title=date+'  '+(n==null?'无记录':fmt(n)+' '+s.unit);
+      dot.style.opacity=n==null?.08:.25+.75*Math.sqrt(n/peak);
+    }
+    const note=el(fig,'figcaption');el(note,'span','1 月');el(note,'span','每格一天 · 颜色越深，记录越多');el(note,'span','12 月');
+  }else{
+    const bars=el(fig,'div','','bars');
+    values.forEach((n,i)=>{
+      const item=el(bars,'div','',n===top?'bar peak':'bar');
+      item.style.height=n==null?'0':Math.max(.9,n/Math.max(1,top)*100)+'%';
+      item.title=(s.hours?i+' 点  ':(i+1)+' 月  ')+(n==null?'无记录':fmt(n)+' '+s.unit);
+      el(item,'b',s.hours?(i%3===0?i:''):i+1);if(n===top&&values.indexOf(n)===i)el(item,'span',fmt(n));
+    });
+    const note=el(fig,'figcaption');el(note,'span',s.hours?'消息按小时分布':'每月合计 · '+s.unit);el(note,'span',s.hours?'0 至 23 点':'空白处无记录');
+  }
+}
+let index=0,elapsed=0,running=false,last=0,frame=0;
+const duration=9500;
+function paint(){
+  const f=elapsed/duration;
+  $('progress').value=(index+f)/scenes.length;
+  if(reduced||!running||index===0)return;
+  main.style.opacity=running?Math.min(1,index===0?1:.18+f*12,index+1===scenes.length?1:(1-f)*12):1;
+  main.style.transform='translateY('+Math.max(0,1-f*7)*10+'px)';
+  fig.querySelectorAll('.bar').forEach((node,i)=>{
+    const t=Math.min(1,Math.max(0,f*4-i*.036));
+    node.style.transform='scaleY('+(1-(1-t)**3)+')';
+  });
+  fig.style.clipPath=fig.querySelector('.grid')?'inset(0 '+Math.max(0,100-f*240)+'% 0 0)':'none';
+}
+function show(i){
+  index=i;elapsed=0;
+  const s=scenes[i];
+  document.body.classList.toggle('night',['屏幕那头的人','按下播放键'].includes(s.chapter));
+  $('#chapter').textContent=year+'　/　'+s.chapter;
+  $('#source').textContent=s.title===s.source?'第 '+(i+1)+' 幕':s.source;
+  $('h1').textContent=s.title;
+  $('strong').textContent=s.big;$('main p').textContent=s.line;
+  $('#pos').textContent=(i+1)+' / '+scenes.length;
+  $('#prev').disabled=!i;$('#next').disabled=i===scenes.length-1;
+  $('#play').textContent=running?'暂停':'播放';
+  draw(s);paint();
+  if(!running||index===0){main.style.opacity=1;main.style.transform='none';fig.style.clipPath='none';fig.querySelectorAll('.bar').forEach(n=>n.style.transform='none')}
+}
+function clock(now){
+  elapsed+=Math.max(0,now-last)*Number($('select').value);last=now;
+  if(elapsed>=duration){
+    if(index+1===scenes.length){elapsed=duration;stop();return}
+    show(index+1);
+  }
+  paint();frame=requestAnimationFrame(clock);
+}
+function stop(){
+  running=false;cancelAnimationFrame(frame);main.style.opacity=1;
+  $('#play').textContent=elapsed>=duration?'重播':'播放';
+  $('progress').value=(index+elapsed/duration)/scenes.length;
+}
+function toggle(){
+  if(running)return stop();
+  running=true;if(elapsed>=duration)show(0);
+  $('#play').textContent='暂停';last=performance.now();frame=requestAnimationFrame(clock);
+}
+function panel(kind){
+  stop();const s=scenes[index],list=$('#list');list.replaceChildren();
+  $('dialog h2').textContent=kind==='menu'?'镜头目录':s.source;
+  $('dialog p').textContent=kind==='menu'?'':s.proof;
+  if(kind==='menu')scenes.forEach((v,i)=>{
+    const btn=el(list,'button');el(btn,'span',(i+1)+'　'+v.title);el(btn,'span',v.chapter);
+    btn.onclick=()=>{dlg.close();show(i)};
+  });
+  else{
+    const rows=Object.keys(s.days).length?Object.entries(s.days):s.months.map((n,i)=>[year+'-'+String(i+1).padStart(2,'0'),n]).filter(([,n])=>n!=null);
+    for(const [date,n] of rows){const row=el(list,'div');el(row,'span',date);el(row,'span',fmt(n)+' '+s.unit)}
+  }
+  dlg.showModal();dlg.scrollTop=0;
+}
+$('#close').onclick=()=>dlg.close();
+$('#menu').onclick=()=>panel('menu');$('#proof').onclick=()=>panel('proof');
+$('#play').onclick=toggle;main.onclick=toggle;
+$('#prev').onclick=()=>show(index-1);$('#next').onclick=()=>show(index+1);
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
+  const k=e.key.toLowerCase();
+  if(document.querySelector('dialog[open]:not(#info)'))return;
+  if(dlg.open){if(k==='g')dlg.close();return}
+  const action={' ':'play',arrowleft:'prev',arrowright:'next',f:'full',g:'menu'}[k];
+  if(action){e.preventDefault();if(!e.repeat)$('#'+action).click()}
+});
+// Render the same dated scenes at 16:9 without controls, paths or evidence panels.
+function videoFrame(c,t){
+  const n=Math.min(Math.floor(t),scenes.length-1),s=scenes[n],f=t-n;
+  const dark=['屏幕那头的人','按下播放键'].includes(s.chapter);
+  const paper=dark?'#153f39':'#faf5e7',ink=dark?'#fff3d7':'#17483f',accent=dark?'#ffb18a':'#bd583a';
+  c.fillStyle=paper;c.fillRect(0,0,1920,1080);
+  c.save();
+  c.globalAlpha=Math.min(1,n===0?1:f*12,n===scenes.length-1?1:Math.max(0,1-f)*12);
+  const label=(text,x,y,size,color=ink,width=790,face='"Kaiti SC",serif')=>{
+    c.font=size+'px '+face;c.fillStyle=color;c.fillText(text,x,y,width);
+  };
+  label('Alive',110,110,54,ink,300,'Georgia');
+  label(year+'  /  '+s.chapter+'   '+(n+1)+' / '+scenes.length,1400,100,29,ink,415,'system-ui');
+  if(s.title!==s.source)label(s.source,115,335,30);
+  label(s.title,110,450,82);
+  label(s.big,110,610,114,accent);
+  let x=0,line='';
+  c.font='36px "Kaiti SC",serif';
+  for(const ch of s.line){
+    if(c.measureText(line+ch).width>760){label(line,115,728+x,36);x+=57;line=''}
+    line+=ch;
+  }
+  label(line,115,728+x,36);
+  if(s.image){
+    const im=images.get(s),scale=Math.min(860/im.width,790/im.height);
+    c.drawImage(im,1380-im.width*scale/2,540-im.height*scale/2,im.width*scale,im.height*scale);
+  }else if(!s.hours&&Object.keys(s.days).length>=21&&n%2){
+    const peak=Math.max(1,...Object.values(s.days)),start=Date.UTC(year,0,1);
+    const offset=(new Date(start).getUTCDay()+6)%7;
+    for(let i=0;start+i*86400000<Date.UTC(year+1,0,1)&&i<Math.min(366,f*1000);i++){
+      const v=s.days[new Date(start+i*86400000).toISOString().slice(0,10)];
+      c.save();c.fillStyle=ink;c.globalAlpha*=v==null?.08:.25+.75*Math.sqrt(v/peak);
+      c.fillRect(975+Math.floor((i+offset)/7)*15.6,466+(i+offset)%7*19,12,15);c.restore();
+    }
+    label('1 月                    每格一天                    12 月',978,680,30);
+  }else{
+    const values=s.hours||s.months,peak=Math.max(1,...values),step=825/values.length;
+    values.forEach((v,i)=>{
+      const left=965+step*i,phase=Math.min(1,Math.max(0,f*4-i/values.length*.45));
+      if(v!=null){
+        const h=Math.max(3,440*v/peak)*(1-(1-phase)**3);
+        c.fillStyle=v===peak?accent:(dark?'#89c5a5':'#348773');
+        c.beginPath();c.roundRect(left,760-h,step*.67,h,step*.3);c.fill();
+        if(i===values.indexOf(peak))label(fmt(v),left,735-h,30,accent,110,'Georgia');
+      }
+      if(!s.hours||i%3===0)label(String(s.hours?i:i+1),left,810,27,ink,45,'Georgia');
+    });
+    label(s.hours?'消息按小时分布':'每月合计 · '+s.unit,960,890,29);
+  }
+  c.restore();
+}
+const images=new Map();
+$('#save').onclick=async()=>{
+  stop();
+  try{
+    for(const s of scenes)if(s.image&&!images.has(s)){
+      const im=new Image();im.src=s.image;await im.decode();images.set(s,im);
+    }
+  }catch{alert('照片读取失败，请重新生成短片。');return}
+  const length=duration/1000/Number($('select').value);
+  saveFilm({host:document.body,name:'Alive-'+year,seconds:scenes.length*length,
+            draw:(c,t)=>videoFrame(c,t/length)});
+};
+show(0);
+</script>
+</html>
